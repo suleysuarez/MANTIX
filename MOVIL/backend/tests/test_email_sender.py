@@ -12,8 +12,8 @@ import pytest
 from app.core.config import Settings
 from app.services.email_sender import (
     BrevoEmailSender,
-    EmailDeliveryError,
     EmailConfigurationError,
+    EmailDeliveryError,
     SmtpEmailSender,
     build_email_sender,
     log_mail_startup_notice,
