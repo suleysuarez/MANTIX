@@ -1,74 +1,73 @@
-# Backend de la app móvil
+# Mobile app backend
 
-API FastAPI que consume la app Flutter. Autenticación nativa con correo y contraseña. Crear una cuenta (`/mobile-auth/register`) **no pide verificar el correo**: la cuenta queda lista, sin roles, hasta que un administrador la apruebe, y el primer registro de un sistema vacío es administrador. Los códigos por correo (SMTP o Brevo, abajo) solo los usan los endpoints de verificación y recuperación de contraseña, que la app ya no ofrece.
+FastAPI API consumed by the Flutter app, with native email and password authentication. Creating an account (`/mobile-auth/register`) does **not** verify the email: the account is ready at once, with no roles, until an administrator approves it, and the first account on an empty system is the administrator. Emailed codes (SMTP or Brevo, below) are only used by the verification and password recovery endpoints, which the app no longer offers.
 
-## Correo por API HTTPS (Brevo)
+## Email over HTTPS (Brevo)
 
-Úsalo cuando el servidor **bloquea los puertos SMTP** (el plan gratuito de Render lo hace, según su documentación): Gmail por SMTP falla con `OSError` y `smtp_code=None`. La API viaja por HTTPS (puerto 443), que no está bloqueado.
+Use it when the host **blocks SMTP ports** (Render's free plan does, according to its documentation): Gmail over SMTP fails with `OSError` and `smtp_code=None`. The API travels over HTTPS (port 443), which is not blocked.
 
-1. Crea una cuenta en Brevo (plan gratuito).
-2. En *Senders, Domains & Dedicated IPs → Senders* agrega y **verifica** el correo remitente (Brevo envía un enlace de confirmación). No hace falta un dominio propio.
-3. En *SMTP & API → API Keys* crea una **clave de API** y cópiala una sola vez.
-4. Define estas variables en el servicio (nunca en el repositorio):
+1. Create a Brevo account (free plan).
+2. Under *Senders, Domains & Dedicated IPs → Senders*, add and **verify** the sender address (Brevo emails a confirmation link). No domain of your own is needed.
+3. Under *SMTP & API → API Keys*, create an **API key** and copy it (it is shown once).
+4. Set these variables on the service (never in the repository):
 
-| Variable | Qué poner |
-|---|---|
-| `BREVO_API_KEY` | La clave de API de Brevo |
-| `EMAIL_FROM` | El remitente verificado en Brevo (admite `Nombre <cuenta@dominio>`). Si falta, se usa `SMTP_FROM` |
+| Variable | Value |
+| --- | --- |
+| `BREVO_API_KEY` | The Brevo API key |
+| `EMAIL_FROM` | The sender verified in Brevo (`Name <account@domain>` is accepted). Falls back to `SMTP_FROM` |
 
-- Con `BREVO_API_KEY` presente **no se usa SMTP**; sin ella todo sigue como en la sección de SMTP de abajo.
-- El arranque avisa en el registro si falta el remitente. Un envío fallido no cambia la respuesta de la API y se registra con el estado HTTP (`http_status`), sin la clave, sin el código y con el correo enmascarado.
-- La cuenta gratuita de Brevo tiene cuota diaria; el limitador de envíos de abajo también aplica.
+- With `BREVO_API_KEY` set, **SMTP is not used**; without it, the SMTP section below applies.
+- Startup logs a warning if the sender is missing. A failed send does not change the API response and is logged with the HTTP status (`http_status`), without the key or the code, and with the address masked.
+- The free Brevo account has a daily quota; the sending limiter below also applies.
 
-## Correo por SMTP (Gmail)
+## Email over SMTP (Gmail)
 
-Solo para **desarrollo o demostración**. Una cuenta personal tiene cuota diaria y puede ser bloqueada si se abusa. Para producción hace falta un proveedor con dominio verificado.
+For **development or demos** only. A personal account has a daily quota and may be blocked if abused. Production needs a provider with a verified domain.
 
-### Preparar la cuenta de Gmail
+### Preparing the Gmail account
 
-1. Activa la **verificación en dos pasos** en tu cuenta de Google (Seguridad → Verificación en dos pasos).
-2. Crea una **contraseña de aplicación** (Seguridad → Contraseñas de aplicaciones). Google muestra 16 caracteres, a veces separados en grupos: cópialos **sin espacios**.
-3. No uses tu contraseña normal de Google: no funciona por SMTP.
+1. Turn on **2-Step Verification** in your Google account (Security → 2-Step Verification).
+2. Create an **app password** (Security → App passwords). Google shows 16 characters, sometimes in groups: copy them **without spaces**.
+3. Do not use your normal Google password: it does not work over SMTP.
 
-### Variables (solo en `backend/.env`, que Git ignora)
+### Variables (only in `backend/.env`, which Git ignores)
 
-| Variable | Qué poner |
-|---|---|
+| Variable | Value |
+| --- | --- |
 | `SMTP_HOST` | `smtp.gmail.com` |
 | `SMTP_PORT` | `587` (STARTTLS) |
-| `SMTP_USERNAME` | La cuenta de Gmail completa |
-| `SMTP_PASSWORD` | La contraseña de aplicación de 16 caracteres, sin espacios |
-| `SMTP_FROM` | La **misma** cuenta que `SMTP_USERNAME` (admite `Nombre <cuenta@gmail.com>`) |
+| `SMTP_USERNAME` | The full Gmail address |
+| `SMTP_PASSWORD` | The 16-character app password, without spaces |
+| `SMTP_FROM` | The **same** account as `SMTP_USERNAME` (`Name <account@gmail.com>` is accepted) |
 
-No hay valores por defecto. Nunca subas el `.env` ni pegues la contraseña en mensajes, issues o capturas. `docker compose` pasa el `.env` al contenedor con `env_file`, así que no se escribe nada en el compose.
+There are no defaults. Never commit `.env` or paste the password into messages, issues or screenshots. `docker compose` passes `.env` to the container through `env_file`, so nothing goes into the compose file.
 
-### Comportamiento
+### Behavior
 
-- La conexión usa STARTTLS obligatorio con verificación del certificado y un tiempo de espera de 15 s. Si el servidor no ofrece STARTTLS, no se envía.
-- Si falta una variable o `SMTP_FROM` no coincide con la cuenta, el arranque lo avisa en el registro y el envío falla con un error específico. La API sigue funcionando.
-- Un envío fallido **nunca cambia la respuesta**: `register`, `resend-verification` y `forgot-password` responden igual (202). El error se registra sin el código, sin la contraseña y con el correo enmascarado (`a***@gmail.com`).
-- Límites de envío, en un solo limitador: mínimo **60 s** entre correos a la misma cuenta, **5 por hora** por cuenta y **60 por hora** en todo el sistema. Si se superan, no se emite código nuevo (el código vigente y sus intentos no se tocan) y la respuesta sigue siendo 202.
-- **Limitación:** los contadores viven en la memoria del proceso. Se reinician al arrancar y no se comparten entre procesos ni réplicas. Es aceptable para la demo; en producción haría falta un almacén compartido.
+- STARTTLS is mandatory, with certificate verification and a 15 s timeout. If the server does not offer STARTTLS, nothing is sent.
+- If a variable is missing or `SMTP_FROM` does not match the account, startup logs a warning and sending fails with a specific error. The API keeps working.
+- A failed send **never changes the response**: `register`, `resend-verification` and `forgot-password` answer the same (202). The error is logged without the code or the password, and with the address masked (`a***@gmail.com`).
+- Sending limits, in a single limiter: at least **60 s** between emails to one account, **5 per hour** per account and **60 per hour** for the whole system. Past them no new code is issued (the current code and its attempts are untouched) and the response is still 202.
+- **Limitation:** counters live in process memory. They reset on restart and are not shared between processes or replicas. Fine for a demo; production would need a shared store.
 
-## Límites de la API
+## API limits
 
-- Toda la API: `RATE_LIMIT_PER_MINUTE` por IP (120 por defecto), en memoria del proceso.
-- `/mobile-auth/*`: además, **20 peticiones por minuto por IP**.
-- Detrás de un proxy inverso, todas las peticiones llegan con la IP del proxy y comparten contador. Arranca `uvicorn` con `--proxy-headers` y la variable `FORWARDED_ALLOW_IPS` con la IP del proxy para que se use la IP real del cliente. Sin proxy no hace falta nada.
+- Whole API: `RATE_LIMIT_PER_MINUTE` per IP (120 by default), in process memory.
+- `/mobile-auth/*`: in addition, **20 requests per minute per IP**.
+- Behind a reverse proxy, every request arrives with the proxy's IP and shares one counter. Start `uvicorn` with `--proxy-headers` and set `FORWARDED_ALLOW_IPS` to the proxy's IP so the real client IP is used. Without a proxy nothing is needed.
 
-## Sesión y revocación
+## Sessions and revocation
 
-- El token de acceso es un JWT que dura 480 minutos por defecto (`MOBILE_ACCESS_TOKEN_MINUTES`). No hay refresco.
-- Cada token lleva la versión de sesión de la cuenta (`users.token_version`). `POST /mobile-auth/logout` (con el token en `Authorization: Bearer`) y `reset-password` la incrementan, y todos los tokens anteriores de esa cuenta dejan de servir, en todos los dispositivos.
-- Migración: `a7b8c9d0e1f2_user_token_version.py` añade la columna con valor 0. Los tokens emitidos antes de esta versión no llevan el dato y cuentan como versión 0, así que siguen válidos hasta el primer cierre de sesión o restablecimiento.
-- La app llama a `/mobile-auth/logout` al cerrar sesión, antes de borrar el token local, y cierra igual si la llamada falla. Cerrar sesión en un dispositivo cierra la sesión en todos.
+- The access token is a JWT lasting 480 minutes by default (`MOBILE_ACCESS_TOKEN_MINUTES`). There is no refresh.
+- Each token carries the account's session version (`users.token_version`). `POST /mobile-auth/logout` (with the token in `Authorization: Bearer`) and `reset-password` increment it, and every earlier token of that account stops working, on all devices.
+- Migration `a7b8c9d0e1f2_user_token_version.py` adds the column with value 0. Tokens issued before it carry no version and count as version 0, so they remain valid until the first sign-out or password reset.
+- The app calls `/mobile-auth/logout` on sign-out, before deleting the local token, and signs out even if the call fails. Signing out on one device signs out on all of them.
 
-## Registro y contraseña
+## Registration and password
 
-- `verify-email` recibe el correo, el código **y la contraseña**: la contraseña la fija quien tiene el código en su buzón. Así, quien pre-registró un correo ajeno con otra contraseña no la conserva cuando el dueño verifica, sin importar quién registró último.
-- Si alguien vuelve a registrar un correo que quedó sin verificar, la última contraseña enviada reemplaza a la anterior y el código anterior deja de servir. Esa contraseña provisional se sustituye por la de `verify-email`.
-- La app conserva la contraseña solo en memoria, entre el registro y la verificación.
+- `verify-email` takes the email, the code **and the password**: the password is set by whoever holds the code in their inbox. Someone who pre-registered another person's address with a different password does not keep it once the owner verifies, whoever registered last.
+- If someone registers again an address that is still unverified, the latest password replaces the previous one and the previous code stops working. `verify-email` then replaces that provisional password.
 
-## Pruebas
+## Tests
 
-Las pruebas nunca envían correos ni abren conexiones SMTP (`tests/conftest.py` lo impide). Las que usan base de datos exigen `TEST_DATABASE_URL` apuntando a una base **local** cuyo nombre termine en `_test`; con otra URL se niegan a ejecutarse. Nunca las apuntes a una base compartida o a Neon.
+Tests never send email or open SMTP connections (`tests/conftest.py` prevents it). Those that use a database require `TEST_DATABASE_URL` pointing to a **local** database whose name ends in `_test`; with any other URL they refuse to run. Never point them at a shared database or at Neon.

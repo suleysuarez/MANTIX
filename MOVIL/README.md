@@ -1,107 +1,148 @@
-# Mantix móvil
+# Mantix mobile
 
-App Android de Mantix (Flutter, `com.suleysuarez.mantix`). Consume la API FastAPI de Mantix. Las decisiones, reglas y fases están en [`../docs/flutter-plan.md`](../docs/flutter-plan.md).
+Android app for Mantix (Flutter, `com.suleysuarez.mantix`). It consumes its own FastAPI API, included in [`backend/`](backend/README.md). The user interface is in Spanish. Project overview in the [main README](../README.md).
 
-## Estado
+## Contents
 
-| Fase | Estado |
-| --- | --- |
-| 0 Auditoría de reutilización | Hecha |
-| 0.5 Prueba de concepto de Clerk | Sustituida por autenticación nativa Mantix para móvil |
-| 1 Backend mínimo (códigos de error estables, OpenAPI como artefacto) | Hecha, en `MOVIL/backend` |
-| 2 Base Flutter y autenticación | En implementación: estructura, tema, cliente HTTP, sesión nativa, router por permisos y Perfil |
-| 3 Componentes y sistema de diseño | Hecha; falta revisarla a ojo en el teléfono |
-| 4 Solicitante | Hecha en código y pruebas: mis solicitudes, detalle y nueva solicitud. Falta revisarla en el teléfono; los adjuntos son de solo lectura |
-| 5 a 7 Técnico, Supervisor, Administrador | **Sin empezar.** Sus pantallas de inicio son marcadores |
-| 8 Push y escaneo de QR | Sin empezar |
-| 9 Calidad y entrega | Sin empezar (ícono por defecto, release firmado con la clave de debug) |
+- [Features](#features)
+- [Requirements](#requirements)
+- [Getting started](#getting-started)
+- [Authentication](#authentication)
+- [Architecture](#architecture)
+- [Testing](#testing)
+- [Open items and limits](#open-items-and-limits)
+- [Further documentation](#further-documentation)
 
-La app móvil usa autenticación nativa Mantix con correo y contraseña. Crear una cuenta no pide verificar el correo: se entra enseguida, pero la cuenta queda pendiente de aprobación hasta que un administrador les asigne un rol. La web Angular conserva Clerk. Con permiso de solicitudes, además lista, consulta y crea solicitudes de mantenimiento. Aún no hay pantallas de Técnico, Supervisor ni Administrador.
+## Features
 
-## Autenticación móvil
+Each module shows up only if the person holds the permission; the backend enforces the real authorization.
 
-La app Flutter usa los endpoints nativos de FastAPI `/mobile-auth/register` y `/mobile-auth/login`. Crear la cuenta **no envía ningún correo ni código**: la cuenta queda lista y la app inicia sesión enseguida. El backend firma tokens Mantix y Flutter los guarda con `flutter_secure_storage` (Keystore/Keychain). Los endpoints de verificación y de recuperación de contraseña por correo (`/verify-email`, `/resend-verification`, `/forgot-password`, `/reset-password`) siguen en la API, pero la app ya no los usa.
-
-El correo solo haría falta para esos endpoints de recuperación, que la app no ofrece hoy (ver `backend/README.md` si se vuelven a usar). **Sin verificar el correo, cualquiera puede crear una cuenta con la dirección de otra persona:** por eso las cuentas nuevas no reciben roles automáticamente y quedan pendientes hasta que un administrador asigne el rol correspondiente. La app consulta `GET /auth/me` para cargar roles y permisos.
-
-**La autenticación Clerk de Angular/web no se modifica.** FastAPI acepta tanto los tokens Clerk existentes como los tokens nativos de la app.
-
-Variables privadas del backend: `MOBILE_JWT_SECRET`, `MOBILE_ACCESS_TOKEN_MINUTES` (480 por defecto), `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` y `AUTH_VERIFICATION_EXPIRE_MINUTES`. `SMTP_FROM` debe ser la misma cuenta que `SMTP_USERNAME`. Nunca se incluyen en `dart_defines.json`.
-
-## Ejecutar
-
-1. Configura `MOVIL/backend/.env` con la cadena de conexión de **Neon** en `DATABASE_URL` (formato `postgresql://...`, con SSL habilitado; no uses `db` como host), `MOBILE_JWT_SECRET` (mínimo 32 bytes), las cinco variables `SMTP_*` y `AUTH_VERIFICATION_EXPIRE_MINUTES`. Si quieres que la web y Flutter compartan los mismos usuarios y datos, usa la misma base de datos Neon que tiene configurada `WEB/backend/.env`. No subas este archivo al repositorio.
-2. Aplica las migraciones de forma explícita contra Neon: `docker compose run --build --rm backend alembic upgrade head` (ejecútalo una vez después de configurar `MOVIL/backend/.env` y antes de iniciar la API).
-3. Levanta el backend móvil con `docker compose up --build -d` dentro de `MOVIL/`; escucha en el puerto 8001 y usa el `DATABASE_URL` de Neon definido en `MOVIL/backend/.env`. El stack móvil ya no inicia una base PostgreSQL local.
-4. Crea tu archivo de variables a partir del ejemplo (`dart_defines.json` está ignorado por Git):
-
-   ```bash
-   cd MOVIL
-   cp dart_defines.example.json dart_defines.json   # configura la URL de la API
-   flutter pub get
-   flutter run --dart-define-from-file=dart_defines.json
-   ```
-
-| Variable | Para qué | Por defecto |
+| Module | What it does | Entry permission |
 | --- | --- | --- |
-| `API_BASE_URL` | URL del backend | `http://10.0.2.2:8001` |
-| `APP_VERSION` | Se envía en `X-App-Version` | `1.0.0` |
+| Dashboard and inbox | Home screen chosen by permissions; inbox of assigned tickets | `dashboard:ver`, `tickets:ver_asignados` |
+| My requests | List, view and create requests | `solicitudes:ver` |
+| Pending requests | Triage board: classify, assign and reject | `solicitudes:ver_todos` |
+| Tickets | List, board by status, detail and status changes | `tickets:ver`, `ver_asignados` or `ver_todos` |
+| Equipment | Catalog, detail, registration with attachments and export | `equipos:ver` |
+| Technicians | List, detail, registration, editing and availability | `tecnicos:ver` |
+| Maintenance | Calendar, plans, scheduling and completion | `mantenimiento:ver` |
+| Inventory | Parts and supplies, with stock movements | `inventario:ver` |
+| Reports | Preview, PDF and Excel export, history | `reportes:ver` |
+| Users and roles | Accounts, pending users, role assignment; roles are read-only | `usuarios:ver` |
+| Settings | Organization, request categories, priorities and system health | `configuracion:ver` |
+| Profile and notifications | Own data, photo and notification inbox | any session |
 
-- **Emulador:** `10.0.2.2` es el `localhost` del equipo. El backend del móvil usa el puerto 8001; si usas el backend de la web, configura su puerto real.
-- **Teléfono por USB:** `adb reverse tcp:8001 tcp:8001` y `API_BASE_URL=http://localhost:8001` (es el valor del ejemplo).
-- La secret key de Clerk vive solo en el backend para la web. Ningún secreto se incluye en Flutter.
+## Requirements
 
-## Red y permisos de Android
+- Flutter with Dart 3.13 or later, and the Android SDK.
+- Docker with Docker Compose v2.
+- A PostgreSQL database (the project uses [Neon](https://neon.tech)).
 
-- `INTERNET` está en el manifiesto principal.
-- El tráfico HTTP sin cifrar (`usesCleartextTraffic`) solo está en `android/app/src/debug`. Los builds de release y profile no lo permiten, así que un release necesita una API con HTTPS.
+## Getting started
 
-## Probar
+Run every command inside `MOVIL/`.
+
+**1. Configure the backend.** Copy `backend/.env.example` to `backend/.env` and set:
+
+| Variable | Value |
+| --- | --- |
+| `DATABASE_URL` | Neon `postgresql://...` connection string, with SSL (do not use `db` as the host) |
+| `MOBILE_JWT_SECRET` | Random secret of at least 32 bytes |
+
+Email (SMTP or Brevo) is optional: see [`backend/README.md`](backend/README.md). Never commit the `.env` file.
+
+> If the web and the app must share users and data, use the same database as `WEB/backend`, and read [Two backends](../README.md#two-backends-what-to-watch-out-for) first.
+
+**2. Apply the migrations** (once, and whenever there are new ones):
+
+```bash
+docker compose run --build --rm backend alembic upgrade head
+```
+
+**3. Start the API** on port 8001:
+
+```bash
+docker compose up --build -d
+```
+
+**4. Run the app:**
+
+```bash
+cp dart_defines.example.json dart_defines.json   # ignored by Git
+flutter pub get
+flutter run --dart-define-from-file=dart_defines.json
+```
+
+| App variable | Purpose | Default |
+| --- | --- | --- |
+| `API_BASE_URL` | Backend URL | `http://10.0.2.2:8001` |
+| `APP_VERSION` | Sent as `X-App-Version` | `1.0.0` |
+
+**Where to connect:**
+
+- **Emulator:** `http://10.0.2.2:8001` (the computer's `localhost`).
+- **Phone over USB:** run `adb reverse tcp:8001 tcp:8001` and use `API_BASE_URL=http://localhost:8001`.
+
+Plain HTTP is allowed only in debug builds. A release build needs an HTTPS API.
+
+## Authentication
+
+The app signs in with email and password through `/mobile-auth/register` and `/mobile-auth/login`. The backend signs its own token, which the app keeps in `flutter_secure_storage`. The web app still uses Clerk, and the mobile API accepts both kinds of token. No secret is ever bundled in the app.
+
+- Creating an account does **not** verify the email: the person gets in right away but waits until an administrator assigns a role. Anyone can therefore register someone else's address, which is why new accounts get no role on their own.
+- On an empty database, the first account registered is the administrator.
+- Permissions come from `GET /auth/me`. No roles means "pending approval"; roles with no permissions means "no access assigned".
+- The token lasts 480 minutes and is not refreshed. Signing out ends the session on every device.
+
+## Architecture
+
+State management with BLoC, HTTP with Dio and routing with `go_router`.
+
+```text
+lib/
+  main.dart
+  pages/         full screens, one per route
+  widgets/       reusable components
+  bloc/          one Bloc per flow (_bloc, _event, _state)
+  repositories/  data access per module
+  models/        data classes (Equatable, hand-written fromJson)
+  services/      HTTP client, token provider, files and sharing
+  core/          app, configuration, errors, formatting, routing, theme and validation
+assets/          images
+test/            tests, mirroring lib/
+backend/         FastAPI API for the app
+docs/            API, error codes and permissions
+```
+
+`pages`, `widgets`, `bloc`, `repositories` and `models` are split into one folder per module. A new module `example` adds `models/example/`, `repositories/example/`, `bloc/example/`, `pages/example/`, its route in `core/routing/app_router.dart` and its tests in `test/`.
+
+Code rules:
+
+- Screens only use `BlocBuilder`, `BlocListener` or `BlocSelector`; they never call Dio or repositories.
+- The app decides by permission, never by role name.
+- Errors are translated from the backend `code` field, with no internal details.
+- Colors come from `core/theme`; touch targets are at least 48 px.
+
+## Testing
 
 ```bash
 flutter analyze
 flutter test
 ```
 
-## Estructura
+Backend tests are explained in [`backend/README.md`](backend/README.md#tests): they only run against a local database whose name ends in `_test`, never against Neon.
 
-```text
-lib/
-  main.dart
-  pages/         pantallas completas, por módulo (auth, home, profile, requests, dev)
-  widgets/       componentes reutilizables (shared, auth)
-  models/        clases de datos (auth, requests, page_info)
-  services/      cliente HTTP (Dio), proveedor de token (nativo), interceptor
-  repositories/  acceso a datos por módulo (auth, home, requests)
-  bloc/          un Bloc por flujo (auth, paged, requests)
-  core/          app.dart, config, errors, format, routing, theme, validation
-assets/          imágenes
-test/            espejo de lib/
-backend/         API FastAPI compartida: Clerk web + autenticación nativa móvil
-docs/            error-codes.md, api-reference.md, rbac-matriz.md
-```
+## Open items and limits
 
-## Qué va dónde
+- Push notifications and QR scanning: not built.
+- Delivery: the launcher icon is the Flutter default and release builds are signed with the debug key.
+- No token refresh: the person signs in again when it expires.
+- Attachments are read-only in the request detail.
+- Some screens are covered by automated tests but still need a check on a real phone.
 
-- `pages/<mod>`: pantalla completa por ruta; solo `BlocBuilder`/`BlocListener`, sin Dio ni repositorios.
-- `widgets/<mod|shared>`: componentes reutilizables sin lógica de negocio.
-- `models/<mod>`: clases de datos con `Equatable`; sin Flutter ni red.
-- `services/`: cliente HTTP, interceptor, proveedor de token.
-- `repositories/<mod>`: un repositorio por módulo; usa services y devuelve models o `Failure`.
-- `bloc/<mod>`: un Bloc por flujo con `_bloc`, `_event` y `_state`.
-- `core/`: transversal (app, config, errors, format, routing, theme, validation).
+## Further documentation
 
-Ejemplo, módulo nuevo `tickets`: `models/tickets/ticket_models.dart`, `repositories/tickets/tickets_repository.dart`, `bloc/tickets/tickets_{bloc,event,state}.dart`, `pages/tickets/tickets_screen.dart`, la ruta en `core/routing/app_router.dart` y el espejo en `test/`.
-
-## Reglas que ya se cumplen en el código
-
-- La app decide por **permisos** de `GET /auth/me`, nunca por nombre de rol.
-- Sin roles es «pendiente de aprobación»; con roles y cero permisos es «sin acceso asignado».
-- El token móvil se guarda en el almacenamiento seguro del sistema operativo.
-- Errores sin detalles internos del servidor; mensajes en español por `code` del backend.
-- Colores solo en `core/theme`; objetivos táctiles de al menos 48 px.
-
-## Límites conocidos
-
-- La sesión móvil usa JWT de acceso sin refresh token todavía; al expirar, el usuario debe iniciar sesión de nuevo.
-- Los permisos solo deciden el inicio; todavía no hay pantallas que ocultar o deshabilitar por permiso.
+- [Mobile backend](backend/README.md): email, limits, sessions and tests
+- [API reference](docs/api-reference.md)
+- [Error codes](docs/error-codes.md)
+- [Permission matrix](docs/rbac-matriz.md)
