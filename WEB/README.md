@@ -1,8 +1,8 @@
-# Mantix - Technology Equipment Maintenance System
+# Mantix web
 
 [![CI](https://github.com/suleysuarez/MANTIX/actions/workflows/ci.yml/badge.svg)](https://github.com/suleysuarez/MANTIX/actions/workflows/ci.yml)
 
-Mantix manages technology equipment and the maintenance work done on it: an equipment catalog, maintenance tickets with a guarded workflow, technicians, priorities, preventive-maintenance plans, an audit trail, an operational dashboard, reports and file attachments.
+Mantix manages technology equipment and the maintenance work done on it: an equipment catalog, maintenance tickets with a guarded workflow, technicians, priorities, preventive-maintenance plans, an audit trail, an operational dashboard, reports and file attachments. Project overview in the [main README](../README.md); the Android app is in [`MOVIL/`](../MOVIL/README.md). The user interface is in Spanish.
 
 - **Backend:** FastAPI + SQLAlchemy 2 (async) + PostgreSQL (Neon in production), Alembic migrations.
 - **Frontend:** Angular (standalone components, strict TypeScript).
@@ -47,6 +47,8 @@ Mantix manages technology equipment and the maintenance work done on it: an equi
 | Google Chrome | any recent version | `npm test` runs Karma with `ChromeHeadless` |
 
 ## Quick start
+
+Run these commands from the `WEB/` folder.
 
 ### With Docker (API + PostgreSQL + frontend)
 
@@ -130,7 +132,6 @@ Generated from the repository (folders only; `21` migrations, `17` frontend feat
 │   └── docker-entrypoint.d/       writes assets/config.json from API_URL when the container starts
 ├── docs/                          architecture, authentication, deployment, domain model, API reference, RBAC matrix
 │   └── images/                    diagrams used by the documents
-├── .github/workflows/             ci.yml
 └── docker-compose.yml             PostgreSQL, API and frontend
 ```
 
@@ -142,14 +143,14 @@ The browser talks only to the API. Authentication is Clerk, authorization is loc
 
 ### Design patterns
 
-| # | Patrón | Dónde | Para qué |
+| # | Pattern | Where | What for |
 | --- | --- | --- | --- |
-| 1 | **State** | `backend/app/domain/ticket_state.py` | Cada estado del ticket es una clase con sus transiciones, reglas de entrada y efectos. Sin cadenas de `if/else`. |
-| 2 | **Dependency Injection** | `backend/app/api/providers.py` | Cadena `get_db` → repositorio → servicio por petición; todo se puede sustituir en los tests. |
-| 3 | **Repository** | `backend/app/repositories/` | Todo el SQL vive aquí; los servicios solo tienen reglas de negocio. |
-| 4 | **Observer** | `frontend/src/app/core/*.store.ts` | RxJS (`BehaviorSubject` y observables): la interfaz reacciona a los cambios de estado. |
-| 5 | **Smart & Dumb components** | `frontend/src/app/features/` y `shared/` | Los *smart* cargan datos y deciden; los *dumb* solo reciben `@Input` y emiten `@Output`. |
-| 6 | **Singleton** | servicios con `providedIn: 'root'` | Una única instancia compartida (permisos, toasts, stores). |
+| 1 | **State** | `backend/app/domain/ticket_state.py` | Each ticket status is a class with its transitions, entry rules and effects. No `if/else` chains. |
+| 2 | **Dependency Injection** | `backend/app/api/providers.py` | One `get_db` → repository → service chain per request; everything can be replaced in tests. |
+| 3 | **Repository** | `backend/app/repositories/` | All SQL lives here; services only hold business rules. |
+| 4 | **Observer** | `frontend/src/app/core/*.store.ts` | RxJS (`BehaviorSubject` and observables): the UI reacts to state changes. |
+| 5 | **Smart & Dumb components** | `frontend/src/app/features/` and `shared/` | *Smart* ones load data and decide; *dumb* ones only take `@Input` and emit `@Output`. |
+| 6 | **Singleton** | services with `providedIn: 'root'` | One shared instance (permissions, toasts, stores). |
 
 ### Backend layering
 
@@ -381,7 +382,7 @@ Without `--yes` nothing is written.
 
 ## CI/CD
 
-`.github/workflows/ci.yml` runs on every push to `main` and every pull request:
+[`ci.yml`](../.github/workflows/ci.yml) runs on every push to `main` and `fix/**`, and on every pull request:
 
 1. **backend** - `ruff` (lint + format), `mypy --strict`, migrations on a fresh PostgreSQL, `alembic check` (no schema drift), tests with a 90% coverage gate, dependency audit (informational).
 2. **frontend** - ESLint, production build, tests, `npm audit` (informational).
