@@ -76,10 +76,10 @@ The mobile database needs its migrations applied before the first start; see the
 
 | Workflow | What it checks |
 | --- | --- |
-| [`ci.yml`](.github/workflows/ci.yml) | Web: backend lint, types, migrations, tests and coverage; frontend lint, build and tests; Docker images |
+| [`ci.yml`](.github/workflows/ci.yml) | Web: backend lint, types, migrations, tests and coverage; frontend lint, build and tests; Docker images. Mobile app: `flutter analyze` and `flutter test` |
 | [`mobile-backend.yml`](.github/workflows/mobile-backend.yml) | Mobile backend: lint, OpenAPI contract and generated documents |
 
-The Flutter app has no CI workflow: `flutter analyze` and `flutter test` run locally.
+The mobile backend test suite with a database does not run in CI yet.
 
 ## Documentation
 
